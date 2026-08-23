@@ -1,4 +1,4 @@
-name: Build Dolphin Android Netplay
+name: Build Dolphin Netplay Performance
 
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
             "build-tools;37.0.0" \
             "ndk;30.0.15729638"
 
-      - name: Fix Android 37 platform
+      - name: Prepare Performance build
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -38,6 +38,7 @@ jobs:
           p = Path("Source/Android/app/build.gradle.kts")
           text = p.read_text()
 
+          # Android API 37.0
           text = text.replace(
               "compileSdk = 37",
               """compileSdk {
@@ -47,17 +48,50 @@ jobs:
               }"""
           )
 
+          # Native code: Release instead of RelWithDebInfo
+          text = text.replace(
+              '"-DCMAKE_BUILD_TYPE=RelWithDebInfo"',
+              '"-DCMAKE_BUILD_TYPE=Release"'
+          )
+
+          # Make the Release APK a separate app
+          text = text.replace(
+              'resValue("string", "app_name_suffixed", "Dolphin Emulator")',
+              '''resValue("string", "app_name_suffixed", "Dolphin Netplay Performance")
+              applicationIdSuffix = ".netplay"
+              versionNameSuffix = "-netplay"
+              isDebuggable = false
+              isJniDebuggable = false'''
+          )
+
           p.write_text(text)
           PY
 
-      - name: Build APK
+      - name: Create signing key
+        run: |
+          keytool -genkeypair \
+            -keystore "$GITHUB_WORKSPACE/netplay-performance.jks" \
+            -storepass android \
+            -keypass android \
+            -alias netplay \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Dolphin Netplay Performance,O=Local,C=BR"
+
+      - name: Build Performance APK
         run: |
           cd Source/Android
           chmod +x gradlew
-          ./gradlew :app:assembleDebug
 
-      - name: Upload APK
+          ./gradlew :app:assembleRelease \
+            -Pkeystore="$GITHUB_WORKSPACE/netplay-performance.jks" \
+            -Pstorepass=android \
+            -Pkeyalias=netplay \
+            -Pkeypass=android
+
+      - name: Upload Performance APK
         uses: actions/upload-artifact@v4
         with:
-          name: Dolphin-Netplay-Android
-          path: Source/Android/app/build/outputs/apk/debug/*.apk
+          name: Dolphin-Netplay-Performance
+          path: Source/Android/app/build/outputs/apk/release/*.apk
