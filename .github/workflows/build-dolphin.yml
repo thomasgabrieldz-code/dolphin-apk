@@ -1,0 +1,43 @@
+name: Build Dolphin Android Netplay
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Dolphin Netplay branch
+        uses: actions/checkout@v4
+        with:
+          repository: tom-pratt/dolphin
+          ref: netplay-controller-mapping
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android components
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;30.0.15729638"
+
+      - name: Build APK
+        run: |
+          cd Source/Android
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dolphin-Netplay-Android
+          path: Source/Android/app/build/outputs/apk/debug/*.apk
