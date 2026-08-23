@@ -26,9 +26,29 @@ jobs:
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-            "platforms;android-37" \
+            "platforms;android-37.0" \
             "build-tools;37.0.0" \
             "ndk;30.0.15729638"
+
+      - name: Fix Android 37 platform
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("Source/Android/app/build.gradle.kts")
+          text = p.read_text()
+
+          text = text.replace(
+              "compileSdk = 37",
+              """compileSdk {
+                  version = release(37) {
+                      minorApiLevel = 0
+                  }
+              }"""
+          )
+
+          p.write_text(text)
+          PY
 
       - name: Build APK
         run: |
